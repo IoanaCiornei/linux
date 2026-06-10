@@ -353,11 +353,7 @@ static const enum ethtool_link_mode_bit_indices mtip_backplane_link_modes[] = {
 static bool
 link_mode_needs_training(enum ethtool_link_mode_bit_indices link_mode)
 {
-	if (link_mode == ETHTOOL_LINK_MODE_1000baseKX_Full_BIT ||
-	    link_mode == ETHTOOL_LINK_MODE_2500baseKX_Full_BIT)
-		return false;
-
-	return true;
+	return false;
 }
 
 static int for_each_lane(int (*cb)(struct mtip_backplane *priv),
