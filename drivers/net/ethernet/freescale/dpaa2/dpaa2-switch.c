@@ -1948,6 +1948,31 @@ static int dpaa2_switch_port_bridge_flags(struct net_device *netdev,
 	return 0;
 }
 
+static int
+dpaa2_switch_port_check_vlan_proto(struct net_device *netdev,
+				   u16 vlan_proto,
+				   struct netlink_ext_ack *extack)
+{
+	struct ethsw_port_priv *port_priv = netdev_priv(netdev);
+	struct ethsw_core *ethsw = port_priv->ethsw_data;
+
+	if (ethsw->sw_attr.component_type == DPSW_COMPONENT_TYPE_C_VLAN &&
+	    vlan_proto != ETH_P_8021Q) {
+		NL_SET_ERR_MSG_MOD(extack,
+				   "Only a 802.1q bridge is accepted for a C_VLAN DPSW");
+		return -EINVAL;
+	}
+
+	if (ethsw->sw_attr.component_type == DPSW_COMPONENT_TYPE_S_VLAN &&
+	    vlan_proto != ETH_P_8021AD) {
+		NL_SET_ERR_MSG_MOD(extack,
+				   "Only a 802.1ad bridge is accepted for a S_VLAN DPSW");
+		return -EINVAL;
+	}
+
+	return 0;
+}
+
 static int dpaa2_switch_port_attr_set(struct net_device *netdev, const void *ctx,
 				      const struct switchdev_attr *attr,
 				      struct netlink_ext_ack *extack)
@@ -1965,6 +1990,11 @@ static int dpaa2_switch_port_attr_set(struct net_device *netdev, const void *ctx
 					   "The DPAA2 switch does not support VLAN-unaware operation");
 			return -EOPNOTSUPP;
 		}
+		break;
+	case SWITCHDEV_ATTR_ID_BRIDGE_VLAN_PROTOCOL:
+		err = dpaa2_switch_port_check_vlan_proto(netdev,
+							 attr->u.vlan_protocol,
+							 extack);
 		break;
 	case SWITCHDEV_ATTR_ID_PORT_PRE_BRIDGE_FLAGS:
 		err = dpaa2_switch_port_pre_bridge_flags(netdev, attr->u.brport_flags, extack);
@@ -2393,12 +2423,18 @@ dpaa2_switch_prechangeupper_sanity_checks(struct net_device *netdev,
 	struct netdev_nested_priv data = {
 		.data = (void *)port_priv,
 	};
+	u16 proto;
 	int err;
 
 	if (!br_vlan_enabled(upper_dev)) {
 		NL_SET_ERR_MSG_MOD(extack, "Cannot join a VLAN-unaware bridge");
 		return -EOPNOTSUPP;
 	}
+
+	br_vlan_get_proto(upper_dev, &proto);
+	err = dpaa2_switch_port_check_vlan_proto(netdev, proto, extack);
+	if (err)
+		return err;
 
 	err = dpaa2_switch_prevent_bridging_with_8021q_upper(netdev);
 	if (err) {
